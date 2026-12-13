@@ -14,9 +14,8 @@ def dsatur_greedy(a, al, m, deg):
                 key = satc[v] * 64 + deg[v]
                 if key > bkey:
                     bkey = key; bv = v
-        f = sat[bv]; c = 0
-        while f & 1:
-            f >>= 1; c += 1
+        f = sat[bv]
+        c = ((~f) & -(~f)).bit_length() - 1
         done[bv] = True
         if c + 1 > used:
             used = c + 1
@@ -233,8 +232,9 @@ def main():
         end = i + 2 * mm
         while i < end:
             u = nums[i]; v = nums[i+1]; i += 2
-            adj[u] |= bit[v]
-            adj[v] |= bit[u]
+            if u != v:
+                adj[u] |= bit[v]
+                adj[v] |= bit[u]
         ans.append(str(solve_graph(n, adj)))
     os.makedirs(out, exist_ok=True)
     oname = name[:-3] + '.out' if name.endswith('.in') else name + '.out'
