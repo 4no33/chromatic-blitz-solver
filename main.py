@@ -2,29 +2,31 @@ import os, sys
 sys.setrecursionlimit(100000)
 BIT = [1 << i for i in range(64)]
 
-def dsatur_greedy(a, al, m, deg):
-    sat = [0] * m
-    satc = [0] * m
-    done = [False] * m
-    used = 0
-    for _ in range(m):
-        bv = -1; bkey = -1
-        for v in range(m):
-            if not done[v]:
-                key = satc[v] * 64 + deg[v]
-                if key > bkey:
-                    bkey = key; bv = v
-        f = sat[bv]
-        c = ((~f) & -(~f)).bit_length() - 1
-        done[bv] = True
-        if c + 1 > used:
-            used = c + 1
-        bit = BIT[c]
-        for u in al[bv]:
-            if not sat[u] & bit:
-                sat[u] |= bit
-                satc[u] += 1
-    return used
+
+def rlf_ub(a, m, deg):
+    uncolored = (1 << m) - 1
+    colors = 0
+    while uncolored:
+        colors += 1
+        bv = -1; bd = -1; c = uncolored
+        while c:
+            b = c & -c; v = b.bit_length() - 1
+            if deg[v] > bd: bd = deg[v]; bv = v
+            c ^= b
+        avail = uncolored & ~a[bv] & ~BIT[bv]
+        uncolored &= ~BIT[bv]
+        while avail:
+            forbidden = uncolored & ~avail
+            bv = -1; bd = -1; c = avail
+            while c:
+                b = c & -c; v = b.bit_length() - 1
+                d = (a[v] & forbidden).bit_count()
+                if d > bd: bd = d; bv = v
+                c ^= b
+            uncolored &= ~BIT[bv]
+            avail &= ~a[bv] & ~BIT[bv]
+    return colors
+
 
 def greedy_clique(a, m, deg):
     best = 1
@@ -49,6 +51,7 @@ def greedy_clique(a, m, deg):
             best = len(clique)
             best_set = clique
     return best, best_set
+
 
 def max_clique(a, m, deg, lb, lb_set):
     best = [lb]
@@ -93,7 +96,10 @@ def max_clique(a, m, deg, lb, lb_set):
     expand(0, [], order, bounds)
     return best[0], best_set[0]
 
-def dsatur_decide(a, al, m, deg, k, clique):
+class _Budget(Exception):
+    pass
+
+def dsatur_decide(a, al, m, deg, k, clique, budget=3000):
     color = [-1] * m
     sat = [0] * m
     satc = [0] * m
@@ -107,8 +113,12 @@ def dsatur_decide(a, al, m, deg, k, clique):
                 sat[u] |= bit
                 satc[u] += 1
     full = (1 << k) - 1
+    nodes = [0]
 
     def rec(colored, used):
+        nodes[0] += 1
+        if nodes[0] > budget:
+            raise _Budget
         if colored == m:
             return True
         bv = -1; bkey = -1
@@ -146,12 +156,19 @@ def dsatur_decide(a, al, m, deg, k, clique):
             color[bv] = -1
         return False
 
-    return rec(len(clique), used)
+    try:
+        return rec(len(clique), used)
+    except _Budget:
+        return None
 
 def solve_comp(a, m):
     if m <= 2:
         return m if m < 2 or (a[0] >> 1) & 1 else 1
     deg = [x.bit_count() for x in a]
+    ub = rlf_ub(a, m, deg)
+    lb, lb_set = greedy_clique(a, m, deg)
+    if lb >= ub:
+        return ub
     al = []
     for v in range(m):
         lst = []
@@ -161,16 +178,23 @@ def solve_comp(a, m):
             lst.append(b.bit_length() - 1)
             nb ^= b
         al.append(lst)
-    ub = dsatur_greedy(a, al, m, deg)
-    lb, lb_set = greedy_clique(a, m, deg)
-    if lb >= ub:
-        return ub
-    om, clique = max_clique(a, m, deg, lb, lb_set)
-    if om >= ub:
-        return ub
-    for k in range(om, ub):
-        if dsatur_decide(a, al, m, deg, k, clique):
+    om, clique = lb, lb_set
+    k = om
+    while k < ub:
+        r = dsatur_decide(a, al, m, deg, k, clique)
+        if r is None:
+            om, clique = max_clique(a, m, deg, lb, lb_set)
+            if om >= ub:
+                return ub
+            if k < om:
+                k = om
+            for k2 in range(k, ub):
+                if dsatur_decide(a, al, m, deg, k2, clique, budget=1 << 62):
+                    return k2
+            return ub
+        if r:
             return k
+        k += 1
     return ub
 
 def solve_graph(n, adj):
@@ -229,9 +253,8 @@ def main():
     for _ in range(nums[0]):
         n = nums[i]; mm = nums[i+1]; i += 2
         adj = [0] * n
-        end = i + 2 * mm
-        while i < end:
-            u = nums[i]; v = nums[i+1]; i += 2
+        seg = nums[i:i + 2 * mm]; i += 2 * mm
+        for u, v in zip(seg[::2], seg[1::2]):
             if u != v:
                 adj[u] |= bit[v]
                 adj[v] |= bit[u]
