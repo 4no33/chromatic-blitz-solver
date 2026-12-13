@@ -31,7 +31,7 @@ def rlf_ub(a, m, deg):
 def greedy_clique(a, m, deg):
     best = 1
     best_set = [0]
-    order = sorted(range(m), key=lambda v: -deg[v])
+    order = sorted(range(m), key=deg.__getitem__, reverse=True)
     for s in order[:2]:
         cand = a[s]
         clique = [s]
@@ -115,14 +115,15 @@ def dsatur_decide(a, al, m, deg, k, clique, budget=3000):
     full = (1 << k) - 1
     nodes = [0]
 
-    def rec(colored, used):
+    rng = range(m)
+    def rec(colored, used, color=color, sat=sat, satc=satc, deg=deg, al=al, full=full, k=k, m=m, nodes=nodes, budget=budget, rng=rng):
         nodes[0] += 1
         if nodes[0] > budget:
             raise _Budget
         if colored == m:
             return True
         bv = -1; bkey = -1
-        for v in range(m):
+        for v in rng:
             if color[v] < 0:
                 s = satc[v]
                 if s >= k:
